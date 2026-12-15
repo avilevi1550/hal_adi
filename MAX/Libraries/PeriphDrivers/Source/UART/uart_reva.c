@@ -39,6 +39,18 @@
     (MXC_F_UART_REVA_INT_FL_RX_FRAME_ERROR | MXC_F_UART_REVA_INT_FL_RX_PARITY_ERROR | \
      MXC_F_UART_REVA_INT_FL_RX_OVERRUN)
 
+/*
+ * BAUD0.FACTOR is 3 bits wide on MAX32650/MAX32660 and also selects divide by 8 (value 4).
+ * The other RevA parts only implement divide by 16 to 128.
+ */
+#if (TARGET_NUM == 32650) || (TARGET_NUM == 32660)
+#define MXC_UART_REVA_BAUD0_FACTOR ((uint32_t)(0x7UL << MXC_F_UART_REVA_BAUD0_FACTOR_POS))
+#define MXC_UART_REVA_MIN_PRESCALE 8
+#else
+#define MXC_UART_REVA_BAUD0_FACTOR MXC_F_UART_REVA_BAUD0_FACTOR
+#define MXC_UART_REVA_MIN_PRESCALE 16
+#endif
+
 /* **** Variable Declaration **** */
 static void *TxAsyncRequests[MXC_UART_INSTANCES];
 static void *RxAsyncRequests[MXC_UART_INSTANCES];
@@ -148,7 +160,7 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
     uartDiv = (float)periphClock / baud;
 
     // Find the largest value of prescale that keeps div > 1
-    for (prescale = 8; prescale <= 128; prescale = prescale << 1) {
+    for (prescale = MXC_UART_REVA_MIN_PRESCALE; prescale <= 128; prescale = prescale << 1) {
         if (uartDiv / (float)prescale < 1) {
             prescale = prescale >> 1;
             break;
@@ -159,7 +171,7 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
         prescale = 128;
     }
 
-    if (prescale < 8) {
+    if (prescale < MXC_UART_REVA_MIN_PRESCALE) {
         return E_BAD_PARAM;
     }
 
@@ -202,7 +214,7 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
     prescale <<= MXC_F_UART_REVA_BAUD0_FACTOR_POS;
     decimalDiv <<= MXC_F_UART_REVA_BAUD1_DBAUD_POS;
 
-    MXC_SETFIELD(uart->baud0, MXC_F_UART_REVA_BAUD0_FACTOR, prescale);
+    MXC_SETFIELD(uart->baud0, MXC_UART_REVA_BAUD0_FACTOR, prescale);
     MXC_SETFIELD(uart->baud0, MXC_F_UART_REVA_BAUD0_IBAUD,
                  (((int)uartDiv) << MXC_F_UART_REVA_BAUD0_IBAUD_POS));
     MXC_SETFIELD(uart->baud1, MXC_F_UART_REVA_BAUD1_DBAUD, decimalDiv);
@@ -215,6 +227,7 @@ int MXC_UART_RevA_GetFrequency(mxc_uart_reva_regs_t *uart)
     int periphClock = 0;
     float uartDiv = 0;
     float decimalDiv = 0;
+    int factor;
 
     if (uart->ctrl & MXC_F_UART_REVA_CTRL_CLKSEL) {
 #ifdef IBRO_FREQ
@@ -239,7 +252,8 @@ int MXC_UART_RevA_GetFrequency(mxc_uart_reva_regs_t *uart)
     }
 
     uartDiv += decimalDiv / (float)128;
-    uartDiv *= (1 << (7 - (uart->baud0 & MXC_F_UART_REVA_BAUD0_FACTOR)));
+    factor = (uart->baud0 & MXC_UART_REVA_BAUD0_FACTOR) >> MXC_F_UART_REVA_BAUD0_FACTOR_POS;
+    uartDiv *= (float)(128 >> factor);
 
     return (int)((float)periphClock / uartDiv);
 }
