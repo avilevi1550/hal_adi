@@ -178,12 +178,15 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
     uartDiv /= prescale;
     decimalDiv = (int)((uartDiv - (int)uartDiv) * 128);
 
+#if (TARGET_NUM != 32660)
     // Work around for Jira Bug: ME10-650
+    // MAX32660 does not need it: BAUD1.DBAUD is the plain fractional divider there.
     if (decimalDiv > 3) {
         decimalDiv -= 3;
     } else {
         decimalDiv += 3;
     }
+#endif
 
     switch (prescale) {
     case 8:
@@ -242,6 +245,7 @@ int MXC_UART_RevA_GetFrequency(mxc_uart_reva_regs_t *uart)
     uartDiv += uart->baud0 & MXC_F_UART_REVA_BAUD0_IBAUD;
     decimalDiv = uart->baud1 & MXC_F_UART_REVA_BAUD1_DBAUD;
 
+#if (TARGET_NUM != 32660)
     // Based on work around for Jira Bug: ME10-650
     // No way to tell if the SetFrequency function added or
     //      subtracted 3 in this range
@@ -250,6 +254,7 @@ int MXC_UART_RevA_GetFrequency(mxc_uart_reva_regs_t *uart)
     } else {
         decimalDiv += 3;
     }
+#endif
 
     uartDiv += decimalDiv / (float)128;
     factor = (uart->baud0 & MXC_UART_REVA_BAUD0_FACTOR) >> MXC_F_UART_REVA_BAUD0_FACTOR_POS;
