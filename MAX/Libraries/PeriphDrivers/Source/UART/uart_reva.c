@@ -147,8 +147,9 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
 
     uartDiv = (float)periphClock / baud;
 
-    // Find the largest value of prescale that keeps div > 1
-    for (prescale = 8; prescale <= 128; prescale = prescale << 1) {
+    // Find the largest value of prescale that keeps div > 1.
+    // BAUD0.FACTOR is 2 bits wide: the smallest clock divider is 16.
+    for (prescale = 16; prescale <= 128; prescale = prescale << 1) {
         if (uartDiv / (float)prescale < 1) {
             prescale = prescale >> 1;
             break;
@@ -159,7 +160,7 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
         prescale = 128;
     }
 
-    if (prescale < 8) {
+    if (prescale < 16) {
         return E_BAD_PARAM;
     }
 
@@ -174,10 +175,6 @@ int MXC_UART_RevA_SetFrequency(mxc_uart_reva_regs_t *uart, unsigned int baud)
     }
 
     switch (prescale) {
-    case 8:
-        prescale = 4;
-        break;
-
     case 16:
         prescale = 3;
         break;
@@ -215,6 +212,7 @@ int MXC_UART_RevA_GetFrequency(mxc_uart_reva_regs_t *uart)
     int periphClock = 0;
     float uartDiv = 0;
     float decimalDiv = 0;
+    int factor;
 
     if (uart->ctrl & MXC_F_UART_REVA_CTRL_CLKSEL) {
 #ifdef IBRO_FREQ
@@ -239,7 +237,8 @@ int MXC_UART_RevA_GetFrequency(mxc_uart_reva_regs_t *uart)
     }
 
     uartDiv += decimalDiv / (float)128;
-    uartDiv *= (1 << (7 - (uart->baud0 & MXC_F_UART_REVA_BAUD0_FACTOR)));
+    factor = (uart->baud0 & MXC_F_UART_REVA_BAUD0_FACTOR) >> MXC_F_UART_REVA_BAUD0_FACTOR_POS;
+    uartDiv *= (float)(128 >> factor);
 
     return (int)((float)periphClock / uartDiv);
 }
@@ -401,16 +400,16 @@ int MXC_UART_RevA_SetClockSource(mxc_uart_reva_regs_t *uart, int usePCLK)
     }
     if (usePCLK) {
         MXC_SETFIELD(uart->ctrl, MXC_F_UART_REVA_CTRL_CLKSEL, 0 << MXC_F_UART_REVA_CTRL_CLKSEL_POS);
-        if (baudRate > PeripheralClock / 8) {
-            baudRate = PeripheralClock / 8;
+        if (baudRate > PeripheralClock / 16) {
+            baudRate = PeripheralClock / 16;
         }
     } else {
         MXC_SETFIELD(uart->ctrl, MXC_F_UART_REVA_CTRL_CLKSEL, 1 << MXC_F_UART_REVA_CTRL_CLKSEL_POS);
 #if (TARGET_NUM == 32660)
         return E_NOT_SUPPORTED;
 #else
-        if (baudRate > IBRO_FREQ / 8) {
-            baudRate = IBRO_FREQ / 8;
+        if (baudRate > IBRO_FREQ / 16) {
+            baudRate = IBRO_FREQ / 16;
         }
 #endif
     }
